@@ -1,0 +1,6 @@
+{
+  "name": "SweldoFlow — Payroll Budget & Savings Planner",
+  "description": "Payroll-based budgeting, attendance calendar, Quincenas & Katapusan salary calculator, 3D savings tracker, and bondpaper PDF report generator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

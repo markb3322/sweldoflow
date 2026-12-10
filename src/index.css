@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #eaf3ff;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Unified crisp white + soft ice-blue card surface matching Payroll Budget Planner palette */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1px solid #cce0ff;
+}
+
+.royal-header-bar {
+  background: linear-gradient(90deg, #0b4aa3 0%, #1565d8 52%, #1d82f5 100%);
+}
+
+.royal-hero-panel {
+  background: linear-gradient(135deg, #094294 0%, #1463d6 55%, #248cf7 100%);
+}
+
+.royal-cta-btn {
+  background: linear-gradient(180deg, #2788ff 0%, #1261d4 60%, #0b49ad 100%);
+  box-shadow: 0 8px 18px -4px rgba(14, 92, 209, 0.42);
+}
+
+.royal-cta-btn:hover {
+  background: linear-gradient(180deg, #3391ff 0%, #166ae2 60%, #0d52bf 100%);
+}
+
+.mint-pay-panel {
+  background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
+  border: 1px solid #86efac;
+}
+
+.navy-glass-panel {
+  background: linear-gradient(145deg, #0b4499 0%, #1565d8 100%);
+  border: 1px solid rgba(147, 197, 253, 0.45);
+}
+
+/* Print Stylesheet for Authentic Bondpaper & Official Receipt Printing */
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-app-shell,
+  .print-workspace-col,
+  .print-main-content {
+    display: block !important;
+    min-height: 0 !important;
+    height: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    background-image: none !important;
+  }
+
+  .print-clean-wrapper {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    backdrop-filter: none !important;
+  }
+
+  .print-only-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .print-only-ticket {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 10px !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+    max-width: 460px !important;
+    background: #ffffff !important;
+    break-inside: avoid;
+  }
+
+  .royal-header-bar {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* When ReceiptModal is open or triggered to print, hide the entire #root app */
+  body:has(.receipt-portal-root) > #root,
+  body.printing-receipt-modal > #root {
+    display: none !important;
+  }
+
+  .receipt-portal-root {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .receipt-dialog-shell {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .receipt-scroll-body {
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+  }
+
+  .receipt-canvas-print {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    margin: 0 auto !important;
+    display: block !important;
+  }
+}

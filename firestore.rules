@@ -1,0 +1,1394 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() &&
+        request.auth.token.email is string &&
+        request.auth.token.email == 'brian.bepopeso@gmail.com';
+    }
+
+    function memberExists(uid) {
+      return exists(/databases/$(database)/documents/members/$(uid));
+    }
+
+    function memberDoc(uid) {
+      return get(/databases/$(database)/documents/members/$(uid)).data;
+    }
+
+    function isAccountActive(uid) {
+      return !memberExists(uid) ||
+        !('accountActive' in memberDoc(uid)) ||
+        memberDoc(uid).accountActive == true;
+    }
+
+    // System Administrator (Bootstrap Admin OR approved active admin / system_admin)
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerified() &&
+        memberExists(request.auth.uid) &&
+        memberDoc(request.auth.uid).status == 'approved' &&
+        isAccountActive(request.auth.uid) &&
+        (
+          memberDoc(request.auth.uid).role == 'admin' ||
+          (('adminRole' in memberDoc(request.auth.uid)) && memberDoc(request.auth.uid).adminRole == 'system_admin')
+        )
+      );
+    }
+
+    // Payroll Administrator (System Admin OR approved active payroll_admin)
+    function isPayrollAdmin() {
+      return isAdmin() || (
+        isVerified() &&
+        memberExists(request.auth.uid) &&
+        memberDoc(request.auth.uid).status == 'approved' &&
+        isAccountActive(request.auth.uid) &&
+        ('adminRole' in memberDoc(request.auth.uid)) &&
+        memberDoc(request.auth.uid).adminRole == 'payroll_admin'
+      );
+    }
+
+    function isApprovedActiveMemberSelf() {
+      return isVerified() && (
+        isBootstrapAdmin() || (
+          memberExists(request.auth.uid) &&
+          memberDoc(request.auth.uid).status == 'approved' &&
+          isAccountActive(request.auth.uid)
+        )
+      );
+    }
+
+    function isApprovedUser(userId) {
+      return isVerifiedOwner(userId) && (
+        isBootstrapAdmin() || (
+          memberExists(userId) &&
+          memberDoc(userId).status == 'approved' &&
+          isAccountActive(userId)
+        )
+      );
+    }
+
+    function isApprovedPrivateUser(userId) {
+      return isApprovedUser(userId) && (
+        isAdmin() ||
+        isPayrollAdmin() || (
+          memberExists(userId) &&
+          ('sector' in memberDoc(userId)) &&
+          memberDoc(userId).sector == 'private'
+        )
+      );
+    }
+
+    function isApprovedGovUser(userId) {
+      return isApprovedUser(userId) && (
+        isAdmin() ||
+        isPayrollAdmin() || (
+          memberExists(userId) &&
+          (!('sector' in memberDoc(userId)) || memberDoc(userId).sector == 'government')
+        )
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMonthKey(key) {
+      return key is string && key.size() == 7 && key.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function isValidYearKey(key) {
+      return key is string && key.size() == 4 && key.matches('^[0-9]{4}$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidOptionalDateKey(val) {
+      return val is string && val.size() <= 10 && (val == '' || val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonNegNum(val) {
+      return (val is int || val is float) && val >= 0 && val <= 10000000;
+    }
+
+    function isBoundedNum(val) {
+      return (val is int || val is float) && val >= -10000000 && val <= 10000000;
+    }
+
+    function isValidDayList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is int && arr[0] >= 1 && arr[0] <= 31));
+    }
+
+    function isValidDowList(arr) {
+      return arr is list && arr.size() <= 7 && (arr.size() == 0 || (arr[0] is int && arr[0] >= 0 && arr[0] <= 6));
+    }
+
+    function isValidMapList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isValidBenefitRule(rule) {
+      return rule is map &&
+        rule.keys().hasAll(['amount', 'schedule']) &&
+        rule.keys().hasOnly(['amount', 'schedule']) &&
+        isNonNegNum(rule.amount) &&
+        rule.schedule is string &&
+        rule.schedule.size() <= 20 &&
+        rule.schedule in ['both', 'quincenas', 'katapusan', 'split'];
+    }
+
+    function isValidBenefitsConfig(cfg) {
+      return cfg is map &&
+        cfg.keys().hasAll(['sss', 'philhealth', 'pagibig', 'loans', 'other']) &&
+        cfg.keys().hasOnly(['sss', 'philhealth', 'pagibig', 'loans', 'other']) &&
+        isValidBenefitRule(cfg.sss) &&
+        isValidBenefitRule(cfg.philhealth) &&
+        isValidBenefitRule(cfg.pagibig) &&
+        isValidBenefitRule(cfg.loans) &&
+        isValidBenefitRule(cfg.other);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidMemberAccount(data, memberId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'fullName', 'birthday', 'role', 'status',
+          'inviteId', 'requestedAt', 'approvedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'fullName', 'birthday', 'role',
+          'adminRole', 'sector', 'classification', 'accountActive',
+          'status', 'inviteId', 'requestedAt', 'approvedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == memberId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        isValidOptionalDateKey(data.birthday) &&
+        data.role is string && data.role.size() <= 20 && data.role in ['admin', 'member'] &&
+        (!('adminRole' in data) || (data.adminRole is string && data.adminRole.size() <= 32 && data.adminRole in ['system_admin', 'payroll_admin', 'government_employee', 'private_employee', 'personal_user'])) &&
+        (!('sector' in data) || (data.sector is string && data.sector.size() <= 20 && data.sector in ['government', 'private', 'personal'])) &&
+        (!('classification' in data) || (data.classification is string && data.classification.size() <= 60)) &&
+        (!('accountActive' in data) || (data.accountActive is bool)) &&
+        data.status is string && data.status.size() <= 20 && data.status in ['pending', 'approved', 'rejected'] &&
+        data.inviteId is string && data.inviteId.size() <= 128 &&
+        data.requestedAt is string && data.requestedAt.size() >= 1 && data.requestedAt.size() <= 64 &&
+        data.approvedBy is string && data.approvedBy.size() <= 254 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMemberInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'id', 'email', 'fullName', 'birthday', 'role', 'status',
+          'invitedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'email', 'fullName', 'birthday', 'role',
+          'adminRole', 'sector', 'classification', 'accountActive',
+          'status', 'invitedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == inviteId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        isValidOptionalDateKey(data.birthday) &&
+        data.role is string && data.role.size() <= 20 && data.role in ['admin', 'member'] &&
+        (!('adminRole' in data) || (data.adminRole is string && data.adminRole.size() <= 32 && data.adminRole in ['system_admin', 'payroll_admin', 'government_employee', 'private_employee', 'personal_user'])) &&
+        (!('sector' in data) || (data.sector is string && data.sector.size() <= 20 && data.sector in ['government', 'private', 'personal'])) &&
+        (!('classification' in data) || (data.classification is string && data.classification.size() <= 60)) &&
+        (!('accountActive' in data) || (data.accountActive is bool)) &&
+        data.status is string && data.status.size() <= 20 && data.status in ['pending', 'approved', 'rejected'] &&
+        data.invitedBy is string && data.invitedBy.size() <= 254 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSystemPrivateConfig(data, configId) {
+      return data.keys().hasAll([
+          'id', 'effectiveDate', 'updatedBy', 'sss', 'philhealth', 'pagibig',
+          'taxBracketsMonthly', 'holidayPolicy', 'thirteenthMonthRules',
+          'defaultCompanyName', 'defaultDailyScheduleDays', 'customHolidayOverrides',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'effectiveDate', 'updatedBy', 'sss', 'philhealth', 'pagibig',
+          'taxBracketsMonthly', 'holidayPolicy', 'thirteenthMonthRules',
+          'defaultCompanyName', 'defaultDailyScheduleDays', 'customHolidayOverrides',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == configId &&
+        isValidDateKey(data.effectiveDate) &&
+        data.updatedBy is string && data.updatedBy.size() <= 254 &&
+        data.sss is map &&
+        data.philhealth is map &&
+        data.pagibig is map &&
+        isValidMapList(data.taxBracketsMonthly, 20) &&
+        data.holidayPolicy is map &&
+        data.thirteenthMonthRules is map &&
+        data.defaultCompanyName is string && data.defaultCompanyName.size() <= 120 &&
+        data.defaultDailyScheduleDays is int && data.defaultDailyScheduleDays >= 1 && data.defaultDailyScheduleDays <= 31 &&
+        isValidMapList(data.customHolidayOverrides, 100) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'fullName', 'birthday',
+          'savingsTarget', 'accumulatedSavings', 'emergencyFund',
+          'monthlySavingsAllocation', 'monthlyEmergencyAllocation',
+          'benefitsConfig', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'fullName', 'birthday',
+          'savingsTarget', 'accumulatedSavings', 'emergencyFund',
+          'monthlySavingsAllocation', 'monthlyEmergencyAllocation',
+          'benefitsConfig', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.fullName is string && data.fullName.size() <= 120 &&
+        isValidOptionalDateKey(data.birthday) &&
+        isNonNegNum(data.savingsTarget) &&
+        isNonNegNum(data.accumulatedSavings) &&
+        isNonNegNum(data.emergencyFund) &&
+        isNonNegNum(data.monthlySavingsAllocation) &&
+        isNonNegNum(data.monthlyEmergencyAllocation) &&
+        isValidBenefitsConfig(data.benefitsConfig) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayrollMonth(data, userId, monthKey) {
+      return data.keys().hasAll([
+          'userId', 'monthKey', 'year', 'month', 'dailyRate',
+          'cosMonthlyRate', 'cosDivisorDays', 'employmentType', 'ctoUsedHours',
+          'quincenasOtHours', 'katapusanOtHours', 'otHourlyRate',
+          'sssDeduction', 'philhealthDeduction', 'pagibigDeduction',
+          'loansDeduction', 'otherDeduction',
+          'actualQuincenasSalary', 'actualKatapusanSalary',
+          'actualQuincenasSavings', 'actualKatapusanSavings',
+          'emergencyContribution', 'checkedRegularDays', 'checkedOtDays',
+          'checkedHolidayDays', 'customHolidayNames', 'paidHolidays',
+          'gratuityEnabled', 'gratuityMonthsWorked', 'gratuityAmount', 'gratuityPayday',
+          'budgetGenerated', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'monthKey', 'year', 'month', 'dailyRate',
+          'cosMonthlyRate', 'cosDivisorDays', 'employmentType', 'ctoUsedHours',
+          'quincenasOtHours', 'katapusanOtHours', 'otHourlyRate',
+          'sssDeduction', 'philhealthDeduction', 'pagibigDeduction',
+          'loansDeduction', 'otherDeduction',
+          'actualQuincenasSalary', 'actualKatapusanSalary',
+          'actualQuincenasSavings', 'actualKatapusanSavings',
+          'emergencyContribution', 'checkedRegularDays', 'checkedOtDays',
+          'checkedHolidayDays', 'customHolidayNames', 'paidHolidays',
+          'gratuityEnabled', 'gratuityMonthsWorked', 'gratuityAmount', 'gratuityPayday',
+          'budgetGenerated', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        isValidMonthKey(data.monthKey) &&
+        data.monthKey == monthKey &&
+        data.year is int && data.year >= 2020 && data.year <= 2100 &&
+        data.month is int && data.month >= 1 && data.month <= 12 &&
+        isNonNegNum(data.dailyRate) &&
+        isNonNegNum(data.cosMonthlyRate) &&
+        (data.cosDivisorDays is int || data.cosDivisorDays is float) &&
+        data.cosDivisorDays >= 1 && data.cosDivisorDays <= 31 &&
+        data.employmentType is string && data.employmentType.size() <= 20 &&
+        data.employmentType in ['job_order', 'cos', 'regular'] &&
+        isNonNegNum(data.ctoUsedHours) &&
+        isNonNegNum(data.quincenasOtHours) &&
+        isNonNegNum(data.katapusanOtHours) &&
+        isNonNegNum(data.otHourlyRate) &&
+        isNonNegNum(data.sssDeduction) &&
+        isNonNegNum(data.philhealthDeduction) &&
+        isNonNegNum(data.pagibigDeduction) &&
+        isNonNegNum(data.loansDeduction) &&
+        isNonNegNum(data.otherDeduction) &&
+        isNonNegNum(data.actualQuincenasSalary) &&
+        isNonNegNum(data.actualKatapusanSalary) &&
+        isNonNegNum(data.actualQuincenasSavings) &&
+        isNonNegNum(data.actualKatapusanSavings) &&
+        isNonNegNum(data.emergencyContribution) &&
+        isValidDayList(data.checkedRegularDays, 31) &&
+        isValidDayList(data.checkedOtDays, 31) &&
+        isValidDayList(data.checkedHolidayDays, 31) &&
+        data.customHolidayNames is map && data.customHolidayNames.keys().size() <= 31 &&
+        data.paidHolidays is bool &&
+        data.gratuityEnabled is bool &&
+        (data.gratuityMonthsWorked is int || data.gratuityMonthsWorked is float) &&
+        data.gratuityMonthsWorked >= 0 && data.gratuityMonthsWorked <= 600 &&
+        isNonNegNum(data.gratuityAmount) &&
+        data.gratuityPayday is string && data.gratuityPayday.size() <= 20 &&
+        data.gratuityPayday in ['quincenas', 'katapusan', 'split'] &&
+        data.budgetGenerated is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpenseItem(data, userId, expenseId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'monthKey', 'name', 'amount', 'frequency',
+          'assignedPayday', 'category', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'monthKey', 'name', 'amount', 'frequency',
+          'assignedPayday', 'category', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == expenseId &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        isValidMonthKey(data.monthKey) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isNonNegNum(data.amount) &&
+        data.frequency is string && data.frequency.size() <= 20 &&
+        data.frequency in ['daily', 'weekly', 'quincenal', 'monthly'] &&
+        data.assignedPayday is string && data.assignedPayday.size() <= 20 &&
+        data.assignedPayday in ['quincenas', 'katapusan', 'split'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGeneratedBudget(data, userId, budgetId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'monthKey', 'monthLabel', 'scope', 'scopeLabel',
+          'employmentType', 'dailyRate', 'quincenasDays', 'quincenasNet',
+          'quincenasExpenses', 'katapusanDays', 'katapusanNet', 'katapusanExpenses',
+          'wholeDays', 'wholeNet', 'wholeExpenses', 'grossPay', 'deductions',
+          'otPay', 'obPay', 'gratuityPay', 'savingsFund', 'emergencyFund',
+          'finalRemainingBalance', 'expenseCount', 'expenseItems',
+          'suggestedSavings', 'generatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'monthKey', 'monthLabel', 'scope', 'scopeLabel',
+          'employmentType', 'dailyRate', 'quincenasDays', 'quincenasNet',
+          'quincenasExpenses', 'katapusanDays', 'katapusanNet', 'katapusanExpenses',
+          'wholeDays', 'wholeNet', 'wholeExpenses', 'grossPay', 'deductions',
+          'otPay', 'obPay', 'gratuityPay', 'savingsFund', 'emergencyFund',
+          'finalRemainingBalance', 'expenseCount', 'expenseItems',
+          'suggestedSavings', 'generatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == budgetId &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        isValidMonthKey(data.monthKey) &&
+        data.monthLabel is string && data.monthLabel.size() >= 1 && data.monthLabel.size() <= 60 &&
+        data.scope is string && data.scope.size() <= 20 && data.scope in ['whole_month', 'quincenas', 'katapusan'] &&
+        data.scopeLabel is string && data.scopeLabel.size() >= 1 && data.scopeLabel.size() <= 60 &&
+        data.employmentType is string && data.employmentType.size() <= 20 && data.employmentType in ['job_order', 'cos', 'regular'] &&
+        isNonNegNum(data.dailyRate) &&
+        data.quincenasDays is int && data.quincenasDays >= 0 && data.quincenasDays <= 15 &&
+        isNonNegNum(data.quincenasNet) &&
+        isNonNegNum(data.quincenasExpenses) &&
+        data.katapusanDays is int && data.katapusanDays >= 0 && data.katapusanDays <= 16 &&
+        isNonNegNum(data.katapusanNet) &&
+        isNonNegNum(data.katapusanExpenses) &&
+        data.wholeDays is int && data.wholeDays >= 0 && data.wholeDays <= 31 &&
+        isNonNegNum(data.wholeNet) &&
+        isNonNegNum(data.wholeExpenses) &&
+        isNonNegNum(data.grossPay) &&
+        isNonNegNum(data.deductions) &&
+        isNonNegNum(data.otPay) &&
+        isNonNegNum(data.obPay) &&
+        isNonNegNum(data.gratuityPay) &&
+        isNonNegNum(data.savingsFund) &&
+        isNonNegNum(data.emergencyFund) &&
+        isBoundedNum(data.finalRemainingBalance) &&
+        data.expenseCount is int && data.expenseCount >= 0 && data.expenseCount <= 200 &&
+        isValidMapList(data.expenseItems, 100) &&
+        isNonNegNum(data.suggestedSavings) &&
+        data.generatedAtIso is string && data.generatedAtIso.size() >= 1 && data.generatedAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWalletTransaction(data, userId, txId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'card', 'action', 'amount', 'reason',
+          'monthKey', 'createdAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'card', 'action', 'amount', 'reason',
+          'monthKey', 'createdAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == txId &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.card is string && data.card.size() <= 30 && data.card in ['landbank_payroll', 'bpi_savings', 'bpi_emergency', 'private_payroll', 'private_savings', 'private_emergency'] &&
+        data.action is string && data.action.size() <= 20 && data.action in ['withdraw', 'deposit'] &&
+        isNonNegNum(data.amount) &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 120 &&
+        isValidMonthKey(data.monthKey) &&
+        data.createdAtIso is string && data.createdAtIso.size() >= 1 && data.createdAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidImportantEvent(data, userId, eventId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'date', 'title', 'type', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'date', 'title', 'type', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == eventId &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        isValidDateKey(data.date) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.type is string && data.type.size() <= 16 && data.type in ['OT', 'OB', 'HOLIDAY'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayrollHistoryRecord(data, userId, historyId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'monthKey', 'label', 'dailyRate',
+          'quincenasDays', 'katapusanDays', 'quincenasExpected',
+          'katapusanExpected', 'quincenasActual', 'katapusanActual',
+          'otHours', 'otEarnings', 'totalDeductions', 'totalExpenses',
+          'actualSavings', 'emergencyContribution', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'monthKey', 'label', 'dailyRate',
+          'quincenasDays', 'katapusanDays', 'quincenasExpected',
+          'katapusanExpected', 'quincenasActual', 'katapusanActual',
+          'otHours', 'otEarnings', 'totalDeductions', 'totalExpenses',
+          'actualSavings', 'emergencyContribution', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == historyId &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        isValidMonthKey(data.monthKey) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+        isNonNegNum(data.dailyRate) &&
+        data.quincenasDays is int && data.quincenasDays >= 0 && data.quincenasDays <= 15 &&
+        data.katapusanDays is int && data.katapusanDays >= 0 && data.katapusanDays <= 16 &&
+        isNonNegNum(data.quincenasExpected) &&
+        isNonNegNum(data.katapusanExpected) &&
+        isNonNegNum(data.quincenasActual) &&
+        isNonNegNum(data.katapusanActual) &&
+        isNonNegNum(data.otHours) &&
+        isNonNegNum(data.otEarnings) &&
+        isNonNegNum(data.totalDeductions) &&
+        isNonNegNum(data.totalExpenses) &&
+        isNonNegNum(data.actualSavings) &&
+        isNonNegNum(data.emergencyContribution) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Private Sector Validation Blueprints ---
+    function isValidPrivatePayrollMonth(data, userId, monthKey) {
+      return data.keys().hasAll([
+          'userId', 'monthKey', 'year', 'month', 'companyName', 'employeeName',
+          'monthlyBasicSalary', 'dailyRate', 'hourlyRate', 'employmentType',
+          'workScheduleType', 'workDaysOfWeek', 'restDaysPerWeek', 'restDaysOfWeek',
+          'deductRestDaysForMonthlyPaid', 'paidRestDayForDailyPaid', 'payrollFrequency',
+          'workedDays', 'restDays', 'absentDays', 'paidLeaveDays', 'unpaidLeaveDays',
+          'holidayDays', 'overtimeHoursByDay', 'regularOvertimeHours', 'restDayHoursWorked',
+          'nsdHours', 'otherAllowances', 'incentivesBonuses', 'autoComputeStatutory',
+          'manualSssEmployee', 'manualPhilhealthEmployee', 'manualPagibigEmployee',
+          'manualWithholdingTax', 'cashAdvance', 'companyLoan', 'otherDeductions',
+          'actualFirstPaydaySalary', 'actualSecondPaydaySalary', 'actualSavingsDeposit',
+          'actualEmergencyDeposit', 'budgetGenerated', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'monthKey', 'year', 'month', 'companyName', 'employeeName',
+          'monthlyBasicSalary', 'dailyRate', 'hourlyRate', 'employmentType',
+          'workScheduleType', 'workDaysOfWeek', 'restDaysPerWeek', 'restDaysOfWeek',
+          'deductRestDaysForMonthlyPaid', 'paidRestDayForDailyPaid', 'payrollFrequency',
+          'workedDays', 'restDays', 'absentDays', 'paidLeaveDays', 'unpaidLeaveDays',
+          'holidayDays', 'overtimeHoursByDay', 'regularOvertimeHours', 'restDayHoursWorked',
+          'nsdHours', 'otherAllowances', 'incentivesBonuses', 'autoComputeStatutory',
+          'manualSssEmployee', 'manualPhilhealthEmployee', 'manualPagibigEmployee',
+          'manualWithholdingTax', 'cashAdvance', 'companyLoan', 'otherDeductions',
+          'actualFirstPaydaySalary', 'actualSecondPaydaySalary', 'actualSavingsDeposit',
+          'actualEmergencyDeposit', 'budgetGenerated', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        isValidMonthKey(data.monthKey) &&
+        data.monthKey == monthKey &&
+        data.year is int && data.year >= 2020 && data.year <= 2100 &&
+        data.month is int && data.month >= 1 && data.month <= 12 &&
+        data.companyName is string && data.companyName.size() <= 120 &&
+        data.employeeName is string && data.employeeName.size() <= 120 &&
+        isNonNegNum(data.monthlyBasicSalary) &&
+        isNonNegNum(data.dailyRate) &&
+        isNonNegNum(data.hourlyRate) &&
+        data.employmentType is string && data.employmentType.size() <= 20 &&
+        data.employmentType in ['monthly_paid', 'daily_paid', 'hourly_paid'] &&
+        data.workScheduleType is string && data.workScheduleType.size() <= 20 &&
+        data.workScheduleType in ['5_days', '6_days', 'custom'] &&
+        isValidDowList(data.workDaysOfWeek) &&
+        data.restDaysPerWeek is int && data.restDaysPerWeek >= 1 && data.restDaysPerWeek <= 3 &&
+        isValidDowList(data.restDaysOfWeek) &&
+        data.deductRestDaysForMonthlyPaid is bool &&
+        data.paidRestDayForDailyPaid is bool &&
+        data.payrollFrequency is string && data.payrollFrequency.size() <= 30 &&
+        data.payrollFrequency in ['weekly', 'every_15_days', 'quincenas_katapusan', 'monthly'] &&
+        isValidDayList(data.workedDays, 31) &&
+        isValidDayList(data.restDays, 31) &&
+        isValidDayList(data.absentDays, 31) &&
+        isValidDayList(data.paidLeaveDays, 31) &&
+        isValidDayList(data.unpaidLeaveDays, 31) &&
+        isValidDayList(data.holidayDays, 31) &&
+        data.overtimeHoursByDay is map && data.overtimeHoursByDay.keys().size() <= 31 &&
+        isNonNegNum(data.regularOvertimeHours) &&
+        isNonNegNum(data.restDayHoursWorked) &&
+        isNonNegNum(data.nsdHours) &&
+        isNonNegNum(data.otherAllowances) &&
+        isNonNegNum(data.incentivesBonuses) &&
+        data.autoComputeStatutory is bool &&
+        isNonNegNum(data.manualSssEmployee) &&
+        isNonNegNum(data.manualPhilhealthEmployee) &&
+        isNonNegNum(data.manualPagibigEmployee) &&
+        isNonNegNum(data.manualWithholdingTax) &&
+        isNonNegNum(data.cashAdvance) &&
+        isNonNegNum(data.companyLoan) &&
+        isNonNegNum(data.otherDeductions) &&
+        isNonNegNum(data.actualFirstPaydaySalary) &&
+        isNonNegNum(data.actualSecondPaydaySalary) &&
+        isNonNegNum(data.actualSavingsDeposit) &&
+        isNonNegNum(data.actualEmergencyDeposit) &&
+        data.budgetGenerated is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateHolidayMonthLog(data, userId, monthKey) {
+      return data.keys().hasAll(['userId', 'monthKey', 'entries', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'monthKey', 'entries', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) && data.userId == userId &&
+        isValidMonthKey(data.monthKey) && data.monthKey == monthKey &&
+        isValidMapList(data.entries, 31) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateThirteenthMonth(data, userId, yearKey) {
+      return data.keys().hasAll([
+          'userId', 'yearKey', 'year', 'hireDate', 'separationDate',
+          'previouslyReceivedAmount', 'paymentStatus', 'rows', 'budgetAllocations',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'yearKey', 'year', 'hireDate', 'separationDate',
+          'previouslyReceivedAmount', 'paymentStatus', 'rows', 'budgetAllocations',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) && data.userId == userId &&
+        isValidYearKey(data.yearKey) && data.yearKey == yearKey &&
+        data.year is int && data.year >= 2020 && data.year <= 2100 &&
+        isValidOptionalDateKey(data.hireDate) &&
+        isValidOptionalDateKey(data.separationDate) &&
+        isNonNegNum(data.previouslyReceivedAmount) &&
+        data.paymentStatus is string && data.paymentStatus.size() <= 30 &&
+        data.paymentStatus in ['not_yet_received', 'partially_received', 'fully_received'] &&
+        isValidMapList(data.rows, 12) &&
+        data.budgetAllocations is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateBenefitsProfile(data, userId, docId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'sssNumberLabel', 'philhealthNumberLabel', 'pagibigNumberLabel',
+          'vacationLeaveTotal', 'vacationLeaveUsed', 'sickLeaveTotal', 'sickLeaveUsed',
+          'emergencyLeaveTotal', 'emergencyLeaveUsed', 'companyItems', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'sssNumberLabel', 'philhealthNumberLabel', 'pagibigNumberLabel',
+          'vacationLeaveTotal', 'vacationLeaveUsed', 'sickLeaveTotal', 'sickLeaveUsed',
+          'emergencyLeaveTotal', 'emergencyLeaveUsed', 'companyItems',
+          'payrollBankId', 'payrollBankName', 'payrollBankLast4',
+          'savingsBankId', 'savingsBankName', 'savingsBankLast4',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == docId &&
+        isValidId(data.userId) && data.userId == userId &&
+        data.sssNumberLabel is string && data.sssNumberLabel.size() <= 40 &&
+        data.philhealthNumberLabel is string && data.philhealthNumberLabel.size() <= 40 &&
+        data.pagibigNumberLabel is string && data.pagibigNumberLabel.size() <= 40 &&
+        isNonNegNum(data.vacationLeaveTotal) &&
+        isNonNegNum(data.vacationLeaveUsed) &&
+        isNonNegNum(data.sickLeaveTotal) &&
+        isNonNegNum(data.sickLeaveUsed) &&
+        isNonNegNum(data.emergencyLeaveTotal) &&
+        isNonNegNum(data.emergencyLeaveUsed) &&
+        isValidMapList(data.companyItems, 50) &&
+        (!('payrollBankId' in data) || (data.payrollBankId is string && data.payrollBankId.size() <= 40)) &&
+        (!('payrollBankName' in data) || (data.payrollBankName is string && data.payrollBankName.size() <= 40)) &&
+        (!('payrollBankLast4' in data) || (data.payrollBankLast4 is string && data.payrollBankLast4.size() <= 4)) &&
+        (!('savingsBankId' in data) || (data.savingsBankId is string && data.savingsBankId.size() <= 40)) &&
+        (!('savingsBankName' in data) || (data.savingsBankName is string && data.savingsBankName.size() <= 40)) &&
+        (!('savingsBankLast4' in data) || (data.savingsBankLast4 is string && data.savingsBankLast4.size() <= 4)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateExpenseItem(data, userId, expenseId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'monthKey', 'name', 'amount', 'frequency',
+          'assignedPayday', 'category', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'monthKey', 'name', 'amount', 'frequency',
+          'assignedPayday', 'category', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == expenseId &&
+        isValidId(data.userId) && data.userId == userId &&
+        isValidMonthKey(data.monthKey) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isNonNegNum(data.amount) &&
+        data.frequency is string && data.frequency.size() <= 20 &&
+        data.frequency in ['daily', 'weekly', 'quincenal', 'monthly'] &&
+        data.assignedPayday is string && data.assignedPayday.size() <= 30 &&
+        data.assignedPayday in ['first_payday', 'second_payday', 'monthly_budget', 'thirteenth_month'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateGeneratedBudget(data, userId, budgetId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'monthKey', 'monthLabel', 'scope', 'scopeLabel',
+          'grossSalary', 'estimatedNetSalary', 'actualTakeHomePay',
+          'totalDeductions', 'totalExpenses', 'reservedSavings', 'reservedEmergency',
+          'remainingBalance', 'expenseItems', 'generatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'monthKey', 'monthLabel', 'scope', 'scopeLabel',
+          'grossSalary', 'estimatedNetSalary', 'actualTakeHomePay',
+          'totalDeductions', 'totalExpenses', 'reservedSavings', 'reservedEmergency',
+          'remainingBalance', 'expenseItems', 'generatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == budgetId &&
+        isValidId(data.userId) && data.userId == userId &&
+        isValidMonthKey(data.monthKey) &&
+        data.monthLabel is string && data.monthLabel.size() >= 1 && data.monthLabel.size() <= 60 &&
+        data.scope is string && data.scope.size() <= 30 &&
+        data.scope in ['first_payday', 'second_payday', 'monthly_budget', 'thirteenth_month'] &&
+        data.scopeLabel is string && data.scopeLabel.size() >= 1 && data.scopeLabel.size() <= 60 &&
+        isNonNegNum(data.grossSalary) &&
+        isNonNegNum(data.estimatedNetSalary) &&
+        isNonNegNum(data.actualTakeHomePay) &&
+        isNonNegNum(data.totalDeductions) &&
+        isNonNegNum(data.totalExpenses) &&
+        isNonNegNum(data.reservedSavings) &&
+        isNonNegNum(data.reservedEmergency) &&
+        isBoundedNum(data.remainingBalance) &&
+        isValidMapList(data.expenseItems, 100) &&
+        data.generatedAtIso is string && data.generatedAtIso.size() >= 1 && data.generatedAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivatePayrollHistory(data, userId, historyId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'monthKey', 'label', 'employmentType', 'monthlyBasicSalary',
+          'grossSalary', 'overtimeEarnings', 'holidayPay', 'totalEmployeeDeductions',
+          'estimatedNetSalary', 'actualTakeHomePay', 'totalExpenses', 'savingsAllocated',
+          'savedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'monthKey', 'label', 'employmentType', 'monthlyBasicSalary',
+          'grossSalary', 'overtimeEarnings', 'holidayPay', 'totalEmployeeDeductions',
+          'estimatedNetSalary', 'actualTakeHomePay', 'totalExpenses', 'savingsAllocated',
+          'savedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == historyId &&
+        isValidId(data.userId) && data.userId == userId &&
+        isValidMonthKey(data.monthKey) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+        data.employmentType is string && data.employmentType.size() <= 20 &&
+        data.employmentType in ['monthly_paid', 'daily_paid', 'hourly_paid'] &&
+        isNonNegNum(data.monthlyBasicSalary) &&
+        isNonNegNum(data.grossSalary) &&
+        isNonNegNum(data.overtimeEarnings) &&
+        isNonNegNum(data.holidayPay) &&
+        isNonNegNum(data.totalEmployeeDeductions) &&
+        isNonNegNum(data.estimatedNetSalary) &&
+        isNonNegNum(data.actualTakeHomePay) &&
+        isNonNegNum(data.totalExpenses) &&
+        isNonNegNum(data.savingsAllocated) &&
+        data.savedAtIso is string && data.savedAtIso.size() >= 1 && data.savedAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPersonalMoneyTransaction(data, userId, txId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'kind', 'category', 'fromAccount', 'toAccount',
+          'bankAccountId', 'bankAccountLabel', 'amount', 'date', 'notes',
+          'createdAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'kind', 'category', 'fromAccount', 'toAccount',
+          'bankAccountId', 'bankAccountLabel', 'amount', 'date', 'notes',
+          'createdAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == txId &&
+        isValidId(data.userId) && data.userId == userId &&
+        data.kind is string && data.kind.size() <= 24 &&
+        data.kind in ['income', 'expense', 'wallet_add', 'wallet_withdraw', 'transfer'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.fromAccount is string && data.fromAccount.size() <= 20 &&
+        data.fromAccount in ['external', 'wallet', 'savings', 'emergency', 'bank'] &&
+        data.toAccount is string && data.toAccount.size() <= 20 &&
+        data.toAccount in ['external', 'wallet', 'savings', 'emergency', 'bank'] &&
+        data.bankAccountId is string && data.bankAccountId.size() <= 128 &&
+        data.bankAccountLabel is string && data.bankAccountLabel.size() <= 80 &&
+        (data.amount is int || data.amount is float) && data.amount > 0 && data.amount <= 10000000 &&
+        isValidDateKey(data.date) &&
+        data.notes is string && data.notes.size() <= 240 &&
+        data.createdAtIso is string && data.createdAtIso.size() >= 1 && data.createdAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPersonalBankAccount(data, userId, accountId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'bankName', 'nickname', 'accountType', 'last4',
+          'balance', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'bankName', 'nickname', 'accountType', 'last4',
+          'balance', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == accountId &&
+        isValidId(data.userId) && data.userId == userId &&
+        data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 60 &&
+        data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 60 &&
+        data.accountType is string && data.accountType.size() <= 30 &&
+        data.accountType in ['Savings', 'Checking', 'E-Wallet', 'Debit / Cash Card', 'Other'] &&
+        data.last4 is string && data.last4.size() <= 4 && data.last4.matches('^$|^[0-9]{4}$') &&
+        isNonNegNum(data.balance) &&
+        data.createdAtIso is string && data.createdAtIso.size() >= 1 && data.createdAtIso.size() <= 64 &&
+        data.updatedAtIso is string && data.updatedAtIso.size() >= 1 && data.updatedAtIso.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- System-Wide Statutory & DOLE Payroll Configuration (Admin Write / Approved User Read) ---
+    match /systemConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'privatePayrollConfig' && isApprovedActiveMemberSelf();
+      allow list: if isPayrollAdmin();
+      allow create: if isValidId(configId) &&
+        configId == 'privatePayrollConfig' &&
+        isPayrollAdmin() &&
+        isValidSystemPrivateConfig(incoming(), configId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) &&
+        configId == 'privatePayrollConfig' &&
+        isPayrollAdmin() &&
+        isValidSystemPrivateConfig(incoming(), configId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'effectiveDate', 'updatedBy', 'sss', 'philhealth', 'pagibig',
+          'taxBracketsMonthly', 'holidayPolicy', 'thirteenthMonthRules',
+          'defaultCompanyName', 'defaultDailyScheduleDays', 'customHolidayOverrides', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- Member Registration, Sector Assignment & Admin Approval Collections ---
+    match /members/{memberId} {
+      allow get: if isValidId(memberId) && (isOwner(memberId) || isPayrollAdmin());
+      allow list: if isPayrollAdmin();
+      allow create: if isValidId(memberId) &&
+        isVerified() &&
+        isValidMemberAccount(incoming(), memberId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(memberId) &&
+            incoming().email == request.auth.token.email &&
+            (!('accountActive' in incoming()) || incoming().accountActive == true) &&
+            (
+              (isBootstrapAdmin() && incoming().role == 'admin' && incoming().status == 'approved') ||
+              (
+                incoming().role == 'member' &&
+                incoming().status == 'pending' &&
+                (!('adminRole' in incoming()) || incoming().adminRole in ['government_employee', 'private_employee', 'personal_user'])
+              ) ||
+              (
+                incoming().status == 'approved' &&
+                incoming().inviteId.size() > 0 &&
+                isValidId(incoming().inviteId) &&
+                exists(/databases/$(database)/documents/memberInvites/$(incoming().inviteId)) &&
+                get(/databases/$(database)/documents/memberInvites/$(incoming().inviteId)).data.email == request.auth.token.email &&
+                get(/databases/$(database)/documents/memberInvites/$(incoming().inviteId)).data.status == 'approved' &&
+                incoming().role == get(/databases/$(database)/documents/memberInvites/$(incoming().inviteId)).data.role &&
+                (
+                  (
+                    'adminRole' in get(/databases/$(database)/documents/memberInvites/$(incoming().inviteId)).data &&
+                    incoming().adminRole == get(/databases/$(database)/documents/memberInvites/$(incoming().inviteId)).data.adminRole
+                  ) ||
+                  (
+                    !('adminRole' in get(/databases/$(database)/documents/memberInvites/$(incoming().inviteId)).data) &&
+                    (!('adminRole' in incoming()) || incoming().adminRole in ['government_employee', 'private_employee', 'personal_user'])
+                  )
+                ) &&
+                (
+                  !('sector' in get(/databases/$(database)/documents/memberInvites/$(incoming().inviteId)).data) ||
+                  incoming().sector == get(/databases/$(database)/documents/memberInvites/$(incoming().inviteId)).data.sector
+                )
+              )
+            )
+          )
+        );
+      allow update: if isValidId(memberId) &&
+        isVerified() &&
+        isValidMemberAccount(incoming(), memberId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'birthday', 'role', 'adminRole', 'sector', 'classification',
+            'accountActive', 'status', 'approvedBy', 'inviteId', 'updatedAt'
+          ])) ||
+          (isPayrollAdmin() && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'birthday', 'sector', 'classification', 'accountActive', 'status', 'approvedBy', 'updatedAt'
+          ])) ||
+          (isOwner(memberId) && existing().status == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'birthday', 'sector', 'classification', 'adminRole', 'updatedAt'
+          ]) && (!('adminRole' in incoming()) || incoming().adminRole in ['government_employee', 'private_employee', 'personal_user'])) ||
+          (isOwner(memberId) && existing().status == 'approved' && isAccountActive(memberId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'birthday', 'updatedAt'
+          ])) ||
+          (isOwner(memberId) && existing().status == 'rejected' && incoming().status == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'birthday', 'sector', 'classification', 'adminRole', 'status', 'requestedAt', 'updatedAt'
+          ]) && (!('adminRole' in incoming()) || incoming().adminRole in ['government_employee', 'private_employee', 'personal_user']))
+        );
+      allow delete: if isValidId(memberId) && isAdmin() && memberId != request.auth.uid;
+    }
+
+    match /memberInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isPayrollAdmin() ||
+        (isVerified() && existing().email == request.auth.token.email)
+      );
+      allow list: if isPayrollAdmin();
+      allow create: if isValidId(inviteId) &&
+        isAdmin() &&
+        isValidMemberInvite(incoming(), inviteId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId) &&
+        isAdmin() &&
+        isValidMemberInvite(incoming(), inviteId) &&
+        incoming().id == existing().id &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'birthday', 'role', 'adminRole', 'sector', 'classification',
+          'accountActive', 'status', 'invitedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(inviteId) && isAdmin();
+    }
+
+    // --- Private User Payroll Workspace Collections (Strict Per-Member & Sector Isolation) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isApprovedUser(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        (isApprovedUser(userId) || isAdmin()) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isApprovedUser(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'email', 'fullName', 'birthday', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'savingsTarget', 'accumulatedSavings', 'emergencyFund',
+            'monthlySavingsAllocation', 'monthlyEmergencyAllocation',
+            'fullName', 'birthday', 'benefitsConfig', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+
+      // --- Government Employee Sector Subcollections ---
+      match /months/{monthKey} {
+        allow get: if isValidId(userId) && isValidMonthKey(monthKey) && (isApprovedGovUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedGovUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidMonthKey(monthKey) &&
+          (isApprovedGovUser(userId) || isAdmin()) &&
+          isValidPayrollMonth(incoming(), userId, monthKey) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidMonthKey(monthKey) &&
+          (isApprovedGovUser(userId) || isAdmin()) &&
+          isValidPayrollMonth(incoming(), userId, monthKey) &&
+          incoming().userId == existing().userId &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().year == existing().year &&
+          incoming().month == existing().month &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'dailyRate', 'cosMonthlyRate', 'cosDivisorDays', 'employmentType', 'ctoUsedHours',
+              'quincenasOtHours', 'katapusanOtHours', 'otHourlyRate',
+              'sssDeduction', 'philhealthDeduction', 'pagibigDeduction',
+              'loansDeduction', 'otherDeduction', 'checkedRegularDays',
+              'checkedOtDays', 'checkedHolidayDays', 'customHolidayNames', 'paidHolidays',
+              'gratuityEnabled', 'gratuityMonthsWorked', 'gratuityAmount', 'gratuityPayday',
+              'actualQuincenasSalary', 'actualKatapusanSalary',
+              'actualQuincenasSavings', 'actualKatapusanSavings',
+              'emergencyContribution', 'budgetGenerated', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'actualQuincenasSalary', 'actualKatapusanSalary',
+              'actualQuincenasSavings', 'actualKatapusanSavings',
+              'emergencyContribution', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['budgetGenerated', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidMonthKey(monthKey) && (isApprovedGovUser(userId) || isAdmin());
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isValidId(userId) && isValidId(expenseId) && (isApprovedGovUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedGovUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(expenseId) &&
+          (isApprovedGovUser(userId) || isAdmin()) &&
+          isValidExpenseItem(incoming(), userId, expenseId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(expenseId) &&
+          (isApprovedGovUser(userId) || isAdmin()) &&
+          isValidExpenseItem(incoming(), userId, expenseId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'monthKey', 'name', 'amount', 'frequency', 'assignedPayday', 'category', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(expenseId) && (isApprovedGovUser(userId) || isAdmin());
+      }
+
+      match /generatedBudgets/{budgetId} {
+        allow get: if isValidId(userId) && isValidId(budgetId) && (isApprovedGovUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedGovUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(budgetId) &&
+          (isApprovedGovUser(userId) || isAdmin()) &&
+          isValidGeneratedBudget(incoming(), userId, budgetId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(budgetId) &&
+          (isApprovedGovUser(userId) || isAdmin()) &&
+          isValidGeneratedBudget(incoming(), userId, budgetId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'monthLabel', 'scope', 'scopeLabel', 'employmentType', 'dailyRate',
+            'quincenasDays', 'quincenasNet', 'quincenasExpenses',
+            'katapusanDays', 'katapusanNet', 'katapusanExpenses',
+            'wholeDays', 'wholeNet', 'wholeExpenses',
+            'grossPay', 'deductions', 'otPay', 'obPay', 'gratuityPay',
+            'savingsFund', 'emergencyFund', 'finalRemainingBalance',
+            'expenseCount', 'expenseItems', 'suggestedSavings', 'generatedAtIso', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(budgetId) && (isApprovedGovUser(userId) || isAdmin());
+      }
+
+      match /walletTransactions/{txId} {
+        allow get: if isValidId(userId) && isValidId(txId) && (isApprovedUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(txId) &&
+          isApprovedUser(userId) &&
+          isValidWalletTransaction(incoming(), userId, txId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(txId) &&
+          isApprovedUser(userId) &&
+          isValidWalletTransaction(incoming(), userId, txId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'card', 'action', 'amount', 'reason', 'monthKey', 'createdAtIso', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(txId) && isApprovedUser(userId);
+      }
+
+      match /events/{eventId} {
+        allow get: if isValidId(userId) && isValidId(eventId) && (isApprovedGovUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedGovUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(eventId) &&
+          isApprovedGovUser(userId) &&
+          isValidImportantEvent(incoming(), userId, eventId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(eventId) &&
+          isApprovedGovUser(userId) &&
+          isValidImportantEvent(incoming(), userId, eventId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'title', 'type', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(eventId) && isApprovedGovUser(userId);
+      }
+
+      match /history/{historyId} {
+        allow get: if isValidId(userId) && isValidId(historyId) && (isApprovedGovUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedGovUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(historyId) &&
+          isApprovedGovUser(userId) &&
+          isValidPayrollHistoryRecord(incoming(), userId, historyId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(historyId) &&
+          isApprovedGovUser(userId) &&
+          isValidPayrollHistoryRecord(incoming(), userId, historyId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'label', 'dailyRate', 'quincenasDays', 'katapusanDays',
+            'quincenasExpected', 'katapusanExpected', 'quincenasActual',
+            'katapusanActual', 'otHours', 'otEarnings', 'totalDeductions',
+            'totalExpenses', 'actualSavings', 'emergencyContribution', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(historyId) && isApprovedGovUser(userId);
+      }
+
+      // --- Private Sector Employee Subcollections (Strict Sector & User Isolation) ---
+      match /privateMonths/{monthKey} {
+        allow get: if isValidId(userId) && isValidMonthKey(monthKey) && (isApprovedPrivateUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedPrivateUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidMonthKey(monthKey) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivatePayrollMonth(incoming(), userId, monthKey) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidMonthKey(monthKey) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivatePayrollMonth(incoming(), userId, monthKey) &&
+          incoming().userId == existing().userId &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().year == existing().year &&
+          incoming().month == existing().month &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'companyName', 'employeeName', 'monthlyBasicSalary', 'dailyRate', 'hourlyRate',
+            'employmentType', 'workScheduleType', 'workDaysOfWeek', 'restDaysPerWeek', 'restDaysOfWeek',
+            'deductRestDaysForMonthlyPaid', 'paidRestDayForDailyPaid', 'payrollFrequency',
+            'workedDays', 'restDays', 'absentDays', 'paidLeaveDays', 'unpaidLeaveDays',
+            'holidayDays', 'overtimeHoursByDay', 'regularOvertimeHours', 'restDayHoursWorked',
+            'nsdHours', 'otherAllowances', 'incentivesBonuses', 'autoComputeStatutory',
+            'manualSssEmployee', 'manualPhilhealthEmployee', 'manualPagibigEmployee',
+            'manualWithholdingTax', 'cashAdvance', 'companyLoan', 'otherDeductions',
+            'actualFirstPaydaySalary', 'actualSecondPaydaySalary', 'actualSavingsDeposit',
+            'actualEmergencyDeposit', 'budgetGenerated', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidMonthKey(monthKey) && (isApprovedPrivateUser(userId) || isAdmin());
+      }
+
+      match /privateHolidayLogs/{monthKey} {
+        allow get: if isValidId(userId) && isValidMonthKey(monthKey) && (isApprovedPrivateUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedPrivateUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidMonthKey(monthKey) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivateHolidayMonthLog(incoming(), userId, monthKey) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidMonthKey(monthKey) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivateHolidayMonthLog(incoming(), userId, monthKey) &&
+          incoming().userId == existing().userId &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['entries', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidMonthKey(monthKey) && (isApprovedPrivateUser(userId) || isAdmin());
+      }
+
+      match /privateThirteenthMonth/{yearKey} {
+        allow get: if isValidId(userId) && isValidYearKey(yearKey) && (isApprovedPrivateUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedPrivateUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidYearKey(yearKey) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivateThirteenthMonth(incoming(), userId, yearKey) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidYearKey(yearKey) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivateThirteenthMonth(incoming(), userId, yearKey) &&
+          incoming().userId == existing().userId &&
+          incoming().yearKey == existing().yearKey &&
+          incoming().year == existing().year &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'hireDate', 'separationDate', 'previouslyReceivedAmount',
+            'paymentStatus', 'rows', 'budgetAllocations', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidYearKey(yearKey) && (isApprovedPrivateUser(userId) || isAdmin());
+      }
+
+      match /privateBenefits/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isApprovedPrivateUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedPrivateUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(docId) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivateBenefitsProfile(incoming(), userId, docId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(docId) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivateBenefitsProfile(incoming(), userId, docId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'sssNumberLabel', 'philhealthNumberLabel', 'pagibigNumberLabel',
+            'vacationLeaveTotal', 'vacationLeaveUsed', 'sickLeaveTotal', 'sickLeaveUsed',
+            'emergencyLeaveTotal', 'emergencyLeaveUsed', 'companyItems',
+            'payrollBankId', 'payrollBankName', 'payrollBankLast4',
+            'savingsBankId', 'savingsBankName', 'savingsBankLast4', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(docId) && (isApprovedPrivateUser(userId) || isAdmin());
+      }
+
+      match /privateExpenses/{expenseId} {
+        allow get: if isValidId(userId) && isValidId(expenseId) && (isApprovedPrivateUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedPrivateUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(expenseId) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivateExpenseItem(incoming(), userId, expenseId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(expenseId) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivateExpenseItem(incoming(), userId, expenseId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'monthKey', 'name', 'amount', 'frequency', 'assignedPayday', 'category', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(expenseId) && (isApprovedPrivateUser(userId) || isAdmin());
+      }
+
+      match /privateGeneratedBudgets/{budgetId} {
+        allow get: if isValidId(userId) && isValidId(budgetId) && (isApprovedPrivateUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedPrivateUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(budgetId) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivateGeneratedBudget(incoming(), userId, budgetId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(budgetId) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivateGeneratedBudget(incoming(), userId, budgetId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'monthLabel', 'scope', 'scopeLabel', 'grossSalary', 'estimatedNetSalary',
+            'actualTakeHomePay', 'totalDeductions', 'totalExpenses', 'reservedSavings',
+            'reservedEmergency', 'remainingBalance', 'expenseItems', 'generatedAtIso', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(budgetId) && (isApprovedPrivateUser(userId) || isAdmin());
+      }
+
+      match /privateHistory/{historyId} {
+        allow get: if isValidId(userId) && isValidId(historyId) && (isApprovedPrivateUser(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isApprovedPrivateUser(userId) || isAdmin()) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(historyId) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivatePayrollHistory(incoming(), userId, historyId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(historyId) &&
+          (isApprovedPrivateUser(userId) || isAdmin()) &&
+          isValidPrivatePayrollHistory(incoming(), userId, historyId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'label', 'employmentType', 'monthlyBasicSalary', 'grossSalary',
+            'overtimeEarnings', 'holidayPay', 'totalEmployeeDeductions',
+            'estimatedNetSalary', 'actualTakeHomePay', 'totalExpenses',
+            'savingsAllocated', 'savedAtIso', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(historyId) && (isApprovedPrivateUser(userId) || isAdmin());
+      }
+
+      // --- Personal Money Manager Subcollections (Strict Owner-Only Privacy: NO Admin Read/Write Access) ---
+      match /personalTransactions/{txId} {
+        allow get: if isValidId(userId) && isValidId(txId) && isApprovedUser(userId);
+        allow list: if isValidId(userId) && isApprovedUser(userId) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(txId) &&
+          isApprovedUser(userId) &&
+          isValidPersonalMoneyTransaction(incoming(), userId, txId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(txId) &&
+          isApprovedUser(userId) &&
+          isValidPersonalMoneyTransaction(incoming(), userId, txId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'kind', 'category', 'fromAccount', 'toAccount',
+            'bankAccountId', 'bankAccountLabel', 'amount', 'date', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(txId) && isApprovedUser(userId);
+      }
+
+      match /personalBankAccounts/{accountId} {
+        allow get: if isValidId(userId) && isValidId(accountId) && isApprovedUser(userId);
+        allow list: if isValidId(userId) && isApprovedUser(userId) && resource.data.userId == userId;
+        allow create: if isValidId(userId) &&
+          isValidId(accountId) &&
+          isApprovedUser(userId) &&
+          isValidPersonalBankAccount(incoming(), userId, accountId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(accountId) &&
+          isApprovedUser(userId) &&
+          isValidPersonalBankAccount(incoming(), userId, accountId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'bankName', 'nickname', 'accountType', 'last4', 'balance', 'updatedAtIso', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(accountId) && isApprovedUser(userId);
+      }
+    }
+  }
+}

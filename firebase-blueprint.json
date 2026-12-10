@@ -1,0 +1,1127 @@
+{
+  "entities": {
+    "MemberAccount": {
+      "title": "MemberAccount",
+      "description": "Registered SweldoFlow member account with Name, Email, Birthday, Role, and Admin Approval Status.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "birthday": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "member"],
+          "maxLength": 20
+        },
+        "adminRole": {
+          "type": "string",
+          "enum": ["system_admin", "payroll_admin", "government_employee", "private_employee", "personal_user"],
+          "maxLength": 32
+        },
+        "sector": {
+          "type": "string",
+          "enum": ["government", "private", "personal"],
+          "maxLength": 20
+        },
+        "classification": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "accountActive": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "maxLength": 20
+        },
+        "requestedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "approvedBy": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "fullName",
+        "birthday",
+        "role",
+        "status",
+        "requestedAt",
+        "approvedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemberInvite": {
+      "title": "MemberInvite",
+      "description": "Admin-managed member allowlist entry storing Name, Email, Birthday, Sector, Role, and approval status keyed by email hash.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "birthday": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "member"],
+          "maxLength": 20
+        },
+        "adminRole": {
+          "type": "string",
+          "enum": ["system_admin", "payroll_admin", "government_employee", "private_employee", "personal_user"],
+          "maxLength": 32
+        },
+        "sector": {
+          "type": "string",
+          "enum": ["government", "private", "personal"],
+          "maxLength": 20
+        },
+        "classification": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "accountActive": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "maxLength": 20
+        },
+        "invitedBy": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "fullName",
+        "birthday",
+        "role",
+        "status",
+        "invitedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user payroll profile, savings targets, and global benefit deductions isolated by user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "fullName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "birthday": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "savingsTarget": {
+          "type": "number"
+        },
+        "accumulatedSavings": {
+          "type": "number"
+        },
+        "emergencyFund": {
+          "type": "number"
+        },
+        "monthlySavingsAllocation": {
+          "type": "number"
+        },
+        "monthlyEmergencyAllocation": {
+          "type": "number"
+        },
+        "benefitsConfig": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "fullName",
+        "birthday",
+        "savingsTarget",
+        "accumulatedSavings",
+        "emergencyFund",
+        "monthlySavingsAllocation",
+        "monthlyEmergencyAllocation",
+        "benefitsConfig",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PayrollMonth": {
+      "title": "PayrollMonth",
+      "description": "Monthly payroll settings, attendance calendar days, holidays, gratuity pay, overtime, deductions, and actual received pay.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "maxLength": 10
+        },
+        "year": {
+          "type": "integer"
+        },
+        "month": {
+          "type": "integer"
+        },
+        "dailyRate": {
+          "type": "number"
+        },
+        "cosMonthlyRate": {
+          "type": "number"
+        },
+        "cosDivisorDays": {
+          "type": "number"
+        },
+        "employmentType": {
+          "type": "string",
+          "enum": ["job_order", "cos", "regular"],
+          "maxLength": 20
+        },
+        "ctoUsedHours": {
+          "type": "number"
+        },
+        "quincenasOtHours": {
+          "type": "number"
+        },
+        "katapusanOtHours": {
+          "type": "number"
+        },
+        "otHourlyRate": {
+          "type": "number"
+        },
+        "sssDeduction": {
+          "type": "number"
+        },
+        "philhealthDeduction": {
+          "type": "number"
+        },
+        "pagibigDeduction": {
+          "type": "number"
+        },
+        "loansDeduction": {
+          "type": "number"
+        },
+        "otherDeduction": {
+          "type": "number"
+        },
+        "actualQuincenasSalary": {
+          "type": "number"
+        },
+        "actualKatapusanSalary": {
+          "type": "number"
+        },
+        "actualQuincenasSavings": {
+          "type": "number"
+        },
+        "actualKatapusanSavings": {
+          "type": "number"
+        },
+        "emergencyContribution": {
+          "type": "number"
+        },
+        "checkedRegularDays": {
+          "type": "array"
+        },
+        "checkedOtDays": {
+          "type": "array"
+        },
+        "checkedHolidayDays": {
+          "type": "array"
+        },
+        "customHolidayNames": {
+          "type": "object"
+        },
+        "paidHolidays": {
+          "type": "boolean"
+        },
+        "gratuityEnabled": {
+          "type": "boolean"
+        },
+        "gratuityMonthsWorked": {
+          "type": "number"
+        },
+        "gratuityAmount": {
+          "type": "number"
+        },
+        "gratuityPayday": {
+          "type": "string",
+          "enum": ["quincenas", "katapusan", "split"],
+          "maxLength": 20
+        },
+        "budgetGenerated": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "userId",
+        "monthKey",
+        "year",
+        "month",
+        "dailyRate",
+        "cosMonthlyRate",
+        "cosDivisorDays",
+        "employmentType",
+        "ctoUsedHours",
+        "quincenasOtHours",
+        "katapusanOtHours",
+        "otHourlyRate",
+        "sssDeduction",
+        "philhealthDeduction",
+        "pagibigDeduction",
+        "loansDeduction",
+        "otherDeduction",
+        "actualQuincenasSalary",
+        "actualKatapusanSalary",
+        "actualQuincenasSavings",
+        "actualKatapusanSavings",
+        "emergencyContribution",
+        "checkedRegularDays",
+        "checkedOtDays",
+        "checkedHolidayDays",
+        "customHolidayNames",
+        "paidHolidays",
+        "gratuityEnabled",
+        "gratuityMonthsWorked",
+        "gratuityAmount",
+        "gratuityPayday",
+        "budgetGenerated",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExpenseItem": {
+      "title": "ExpenseItem",
+      "description": "User-configurable monthly expense item assigned to Quincenas, Katapusan, or split.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "userId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "maxLength": 10
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "amount": {
+          "type": "number"
+        },
+        "frequency": {
+          "type": "string",
+          "enum": ["daily", "weekly", "quincenal", "monthly"],
+          "maxLength": 20
+        },
+        "assignedPayday": {
+          "type": "string",
+          "enum": ["quincenas", "katapusan", "split"],
+          "maxLength": 20
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "monthKey",
+        "name",
+        "amount",
+        "frequency",
+        "assignedPayday",
+        "category",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GeneratedBudget": {
+      "title": "GeneratedBudget",
+      "description": "Generated monthly/payday budget receipt snapshot synced across devices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "userId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "maxLength": 10
+        },
+        "monthLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["whole_month", "quincenas", "katapusan"],
+          "maxLength": 20
+        },
+        "scopeLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "employmentType": {
+          "type": "string",
+          "enum": ["job_order", "cos", "regular"],
+          "maxLength": 20
+        },
+        "dailyRate": { "type": "number" },
+        "quincenasDays": { "type": "integer" },
+        "quincenasNet": { "type": "number" },
+        "quincenasExpenses": { "type": "number" },
+        "katapusanDays": { "type": "integer" },
+        "katapusanNet": { "type": "number" },
+        "katapusanExpenses": { "type": "number" },
+        "wholeDays": { "type": "integer" },
+        "wholeNet": { "type": "number" },
+        "wholeExpenses": { "type": "number" },
+        "grossPay": { "type": "number" },
+        "deductions": { "type": "number" },
+        "otPay": { "type": "number" },
+        "obPay": { "type": "number" },
+        "gratuityPay": { "type": "number" },
+        "savingsFund": { "type": "number" },
+        "emergencyFund": { "type": "number" },
+        "finalRemainingBalance": { "type": "number" },
+        "expenseCount": { "type": "integer" },
+        "expenseItems": { "type": "array" },
+        "suggestedSavings": { "type": "number" },
+        "generatedAtIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "monthKey",
+        "monthLabel",
+        "scope",
+        "scopeLabel",
+        "employmentType",
+        "dailyRate",
+        "quincenasDays",
+        "quincenasNet",
+        "quincenasExpenses",
+        "katapusanDays",
+        "katapusanNet",
+        "katapusanExpenses",
+        "wholeDays",
+        "wholeNet",
+        "wholeExpenses",
+        "grossPay",
+        "deductions",
+        "otPay",
+        "obPay",
+        "gratuityPay",
+        "savingsFund",
+        "emergencyFund",
+        "finalRemainingBalance",
+        "expenseCount",
+        "expenseItems",
+        "suggestedSavings",
+        "generatedAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WalletTransactionRecord": {
+      "title": "WalletTransactionRecord",
+      "description": "Digital wallet deposit or withdrawal entry for Landbank Payroll or BPI cards.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "userId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "card": {
+          "type": "string",
+          "enum": [
+            "landbank_payroll",
+            "bpi_savings",
+            "bpi_emergency",
+            "private_payroll",
+            "private_savings",
+            "private_emergency"
+          ],
+          "maxLength": 30
+        },
+        "action": {
+          "type": "string",
+          "enum": ["withdraw", "deposit"],
+          "maxLength": 20
+        },
+        "amount": { "type": "number" },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "maxLength": 10
+        },
+        "createdAtIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "card",
+        "action",
+        "amount",
+        "reason",
+        "monthKey",
+        "createdAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ImportantEventRecord": {
+      "title": "ImportantEventRecord",
+      "description": "Calendar stamp event for OT, OB, or Holiday.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "userId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "maxLength": 10
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "type": {
+          "type": "string",
+          "enum": ["OT", "OB", "HOLIDAY"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "date",
+        "title",
+        "type",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PayrollHistoryRecord": {
+      "title": "PayrollHistoryRecord",
+      "description": "Saved payroll calculation snapshot for historical comparison and PDF reporting.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "userId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "maxLength": 10
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "dailyRate": {
+          "type": "number"
+        },
+        "quincenasDays": {
+          "type": "integer"
+        },
+        "katapusanDays": {
+          "type": "integer"
+        },
+        "quincenasExpected": {
+          "type": "number"
+        },
+        "katapusanExpected": {
+          "type": "number"
+        },
+        "quincenasActual": {
+          "type": "number"
+        },
+        "katapusanActual": {
+          "type": "number"
+        },
+        "otHours": {
+          "type": "number"
+        },
+        "otEarnings": {
+          "type": "number"
+        },
+        "totalDeductions": {
+          "type": "number"
+        },
+        "totalExpenses": {
+          "type": "number"
+        },
+        "actualSavings": {
+          "type": "number"
+        },
+        "emergencyContribution": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "monthKey",
+        "label",
+        "dailyRate",
+        "quincenasDays",
+        "katapusanDays",
+        "quincenasExpected",
+        "katapusanExpected",
+        "quincenasActual",
+        "katapusanActual",
+        "otHours",
+        "otEarnings",
+        "totalDeductions",
+        "totalExpenses",
+        "actualSavings",
+        "emergencyContribution",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SystemPrivatePayrollConfig": {
+      "title": "SystemPrivatePayrollConfig",
+      "description": "Admin-managed effective-date Philippine statutory deduction tables (SSS, PhilHealth, Pag-IBIG, TRAIN Tax), DOLE holiday multipliers, 13th month rules, and company defaults.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "effectiveDate": { "type": "string", "maxLength": 10 },
+        "updatedBy": { "type": "string", "maxLength": 254 },
+        "sss": { "type": "object" },
+        "philhealth": { "type": "object" },
+        "pagibig": { "type": "object" },
+        "taxBracketsMonthly": { "type": "array" },
+        "holidayPolicy": { "type": "object" },
+        "thirteenthMonthRules": { "type": "object" },
+        "defaultCompanyName": { "type": "string", "maxLength": 120 },
+        "defaultDailyScheduleDays": { "type": "integer" },
+        "customHolidayOverrides": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "effectiveDate", "updatedBy", "sss", "philhealth", "pagibig", "taxBracketsMonthly", "holidayPolicy", "thirteenthMonthRules", "createdAt", "updatedAt"]
+    },
+    "PrivatePayrollMonth": {
+      "title": "PrivatePayrollMonth",
+      "description": "Private-sector monthly payroll settings, work schedule, rest-day rules, attendance arrays, earnings, deductions, and actual take-home pay.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "monthKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "maxLength": 10 },
+        "year": { "type": "integer" },
+        "month": { "type": "integer" },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "monthlyBasicSalary": { "type": "number" },
+        "dailyRate": { "type": "number" },
+        "hourlyRate": { "type": "number" },
+        "employmentType": { "type": "string", "enum": ["monthly_paid", "daily_paid", "hourly_paid"], "maxLength": 20 },
+        "workScheduleType": { "type": "string", "enum": ["5_days", "6_days", "custom"], "maxLength": 20 },
+        "workDaysOfWeek": { "type": "array" },
+        "restDaysPerWeek": { "type": "integer" },
+        "restDaysOfWeek": { "type": "array" },
+        "deductRestDaysForMonthlyPaid": { "type": "boolean" },
+        "paidRestDayForDailyPaid": { "type": "boolean" },
+        "payrollFrequency": { "type": "string", "enum": ["weekly", "every_15_days", "quincenas_katapusan", "monthly"], "maxLength": 30 },
+        "workedDays": { "type": "array" },
+        "restDays": { "type": "array" },
+        "absentDays": { "type": "array" },
+        "paidLeaveDays": { "type": "array" },
+        "unpaidLeaveDays": { "type": "array" },
+        "holidayDays": { "type": "array" },
+        "overtimeHoursByDay": { "type": "object" },
+        "regularOvertimeHours": { "type": "number" },
+        "restDayHoursWorked": { "type": "number" },
+        "nsdHours": { "type": "number" },
+        "otherAllowances": { "type": "number" },
+        "incentivesBonuses": { "type": "number" },
+        "autoComputeStatutory": { "type": "boolean" },
+        "manualSssEmployee": { "type": "number" },
+        "manualPhilhealthEmployee": { "type": "number" },
+        "manualPagibigEmployee": { "type": "number" },
+        "manualWithholdingTax": { "type": "number" },
+        "cashAdvance": { "type": "number" },
+        "companyLoan": { "type": "number" },
+        "otherDeductions": { "type": "number" },
+        "actualFirstPaydaySalary": { "type": "number" },
+        "actualSecondPaydaySalary": { "type": "number" },
+        "actualSavingsDeposit": { "type": "number" },
+        "actualEmergencyDeposit": { "type": "number" },
+        "budgetGenerated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": [
+        "userId", "monthKey", "year", "month", "companyName", "employeeName",
+        "monthlyBasicSalary", "dailyRate", "hourlyRate", "employmentType",
+        "workScheduleType", "workDaysOfWeek", "restDaysPerWeek", "restDaysOfWeek",
+        "deductRestDaysForMonthlyPaid", "paidRestDayForDailyPaid", "payrollFrequency",
+        "workedDays", "restDays", "absentDays", "paidLeaveDays", "unpaidLeaveDays",
+        "holidayDays", "overtimeHoursByDay", "regularOvertimeHours", "restDayHoursWorked",
+        "nsdHours", "otherAllowances", "incentivesBonuses", "autoComputeStatutory",
+        "manualSssEmployee", "manualPhilhealthEmployee", "manualPagibigEmployee",
+        "manualWithholdingTax", "cashAdvance", "companyLoan", "otherDeductions",
+        "actualFirstPaydaySalary", "actualSecondPaydaySalary", "actualSavingsDeposit",
+        "actualEmergencyDeposit", "budgetGenerated", "createdAt", "updatedAt"
+      ]
+    },
+    "PrivateHolidayMonthLog": {
+      "title": "PrivateHolidayMonthLog",
+      "description": "Monthly DOLE holiday attendance and overtime/rest-day multiplier log for private sector employees.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "monthKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "maxLength": 10 },
+        "entries": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["userId", "monthKey", "entries", "createdAt", "updatedAt"]
+    },
+    "PrivateThirteenthMonth": {
+      "title": "PrivateThirteenthMonth",
+      "description": "Calendar-year 13th Month Pay ledger (Jan-Dec actual basic salary earned, adjustments, payouts, status) and 13th Month Pay budget allocations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "yearKey": { "type": "string", "pattern": "^[0-9]{4}$", "maxLength": 4 },
+        "year": { "type": "integer" },
+        "hireDate": { "type": "string", "maxLength": 10 },
+        "separationDate": { "type": "string", "maxLength": 10 },
+        "previouslyReceivedAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["not_yet_received", "partially_received", "fully_received"], "maxLength": 30 },
+        "rows": { "type": "array" },
+        "budgetAllocations": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["userId", "yearKey", "year", "hireDate", "separationDate", "previouslyReceivedAmount", "paymentStatus", "rows", "budgetAllocations", "createdAt", "updatedAt"]
+    },
+    "PrivateBenefitsProfile": {
+      "title": "PrivateBenefitsProfile",
+      "description": "Private employee statutory & company benefits tracker including VL/SL leave credits and usage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "sssNumberLabel": { "type": "string", "maxLength": 40 },
+        "philhealthNumberLabel": { "type": "string", "maxLength": 40 },
+        "pagibigNumberLabel": { "type": "string", "maxLength": 40 },
+        "vacationLeaveTotal": { "type": "number" },
+        "vacationLeaveUsed": { "type": "number" },
+        "sickLeaveTotal": { "type": "number" },
+        "sickLeaveUsed": { "type": "number" },
+        "emergencyLeaveTotal": { "type": "number" },
+        "emergencyLeaveUsed": { "type": "number" },
+        "companyItems": { "type": "array" },
+        "payrollBankId": { "type": "string", "maxLength": 40 },
+        "payrollBankName": { "type": "string", "maxLength": 40 },
+        "payrollBankLast4": { "type": "string", "maxLength": 4 },
+        "savingsBankId": { "type": "string", "maxLength": 40 },
+        "savingsBankName": { "type": "string", "maxLength": 40 },
+        "savingsBankLast4": { "type": "string", "maxLength": 4 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "sssNumberLabel", "philhealthNumberLabel", "pagibigNumberLabel", "vacationLeaveTotal", "vacationLeaveUsed", "sickLeaveTotal", "sickLeaveUsed", "emergencyLeaveTotal", "emergencyLeaveUsed", "companyItems", "createdAt", "updatedAt"]
+    },
+    "PrivateExpenseItem": {
+      "title": "PrivateExpenseItem",
+      "description": "Private-sector expense item allocated across First Payday, Second Payday, Monthly Budget, or 13th Month Pay Budget.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "monthKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "maxLength": 10 },
+        "name": { "type": "string", "maxLength": 100 },
+        "amount": { "type": "number" },
+        "frequency": { "type": "string", "enum": ["daily", "weekly", "quincenal", "monthly"], "maxLength": 20 },
+        "assignedPayday": { "type": "string", "enum": ["first_payday", "second_payday", "monthly_budget", "thirteenth_month"], "maxLength": 30 },
+        "category": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "monthKey", "name", "amount", "frequency", "assignedPayday", "category", "createdAt", "updatedAt"]
+    },
+    "PrivateGeneratedBudget": {
+      "title": "PrivateGeneratedBudget",
+      "description": "Generated private-sector payday budget report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "monthKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "maxLength": 10 },
+        "monthLabel": { "type": "string", "maxLength": 60 },
+        "scope": { "type": "string", "enum": ["first_payday", "second_payday", "monthly_budget", "thirteenth_month"], "maxLength": 30 },
+        "scopeLabel": { "type": "string", "maxLength": 60 },
+        "grossSalary": { "type": "number" },
+        "estimatedNetSalary": { "type": "number" },
+        "actualTakeHomePay": { "type": "number" },
+        "totalDeductions": { "type": "number" },
+        "totalExpenses": { "type": "number" },
+        "reservedSavings": { "type": "number" },
+        "reservedEmergency": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "expenseItems": { "type": "array" },
+        "generatedAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "monthKey", "monthLabel", "scope", "scopeLabel", "grossSalary", "estimatedNetSalary", "actualTakeHomePay", "totalDeductions", "totalExpenses", "reservedSavings", "reservedEmergency", "remainingBalance", "expenseItems", "generatedAtIso", "createdAt", "updatedAt"]
+    },
+    "PrivatePayrollHistory": {
+      "title": "PrivatePayrollHistory",
+      "description": "Archived private-sector payroll statement snapshot for history comparison and PDF reports.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "monthKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "maxLength": 10 },
+        "label": { "type": "string", "maxLength": 80 },
+        "employmentType": { "type": "string", "enum": ["monthly_paid", "daily_paid", "hourly_paid"], "maxLength": 20 },
+        "monthlyBasicSalary": { "type": "number" },
+        "grossSalary": { "type": "number" },
+        "overtimeEarnings": { "type": "number" },
+        "holidayPay": { "type": "number" },
+        "totalEmployeeDeductions": { "type": "number" },
+        "estimatedNetSalary": { "type": "number" },
+        "actualTakeHomePay": { "type": "number" },
+        "totalExpenses": { "type": "number" },
+        "savingsAllocated": { "type": "number" },
+        "savedAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "monthKey", "label", "employmentType", "monthlyBasicSalary", "grossSalary", "overtimeEarnings", "holidayPay", "totalEmployeeDeductions", "estimatedNetSalary", "actualTakeHomePay", "totalExpenses", "savingsAllocated", "savedAtIso", "createdAt", "updatedAt"]
+    },
+    "PersonalMoneyTransaction": {
+      "title": "PersonalMoneyTransaction",
+      "description": "Personal Money Manager (Non-Employee / Stamby Mode) transaction for manual income, expenses, wallet adjustments, and transfers across Personal Wallet, Savings Fund, Emergency Fund, and Registered Banks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "userId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["income", "expense", "wallet_add", "wallet_withdraw", "transfer"], "maxLength": 24 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "fromAccount": { "type": "string", "enum": ["external", "wallet", "savings", "emergency", "bank"], "maxLength": 20 },
+        "toAccount": { "type": "string", "enum": ["external", "wallet", "savings", "emergency", "bank"], "maxLength": 20 },
+        "bankAccountId": { "type": "string", "maxLength": 128 },
+        "bankAccountLabel": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAtIso": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "kind", "category", "fromAccount", "toAccount", "bankAccountId", "bankAccountLabel", "amount", "date", "notes", "createdAtIso", "createdAt", "updatedAt"]
+    },
+    "PersonalBankAccount": {
+      "title": "PersonalBankAccount",
+      "description": "User-registered personal bank or e-wallet account storing provider name, nickname, account type, optional last 4 digits only, and manual balance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "userId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "bankName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "accountType": { "type": "string", "enum": ["Savings", "Checking", "E-Wallet", "Debit / Cash Card", "Other"], "maxLength": 30 },
+        "last4": { "type": "string", "pattern": "^$|^[0-9]{4}$", "maxLength": 4 },
+        "balance": { "type": "number" },
+        "createdAtIso": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "updatedAtIso": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "bankName", "nickname", "accountType", "last4", "balance", "createdAtIso", "updatedAtIso", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberAccount" },
+      "description": "Member registration, Name, Email, Birthday, Sector, Role, Active status, and Admin Approval status."
+    },
+    "/memberInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/MemberInvite" },
+      "description": "Admin-managed member allowlist keyed by SHA-256 hash of email."
+    },
+    "/systemConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SystemPrivatePayrollConfig" },
+      "description": "Admin-managed system-wide effective-date Philippine statutory rates, DOLE holiday policy, and 13th month rules."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, savings balances, and benefit deductions isolated by user UID (readable by owner and admin)."
+    },
+    "/users/{userId}/months/{monthKey}": {
+      "schema": { "$ref": "#/entities/PayrollMonth" },
+      "description": "Government monthly payroll settings, calendar attendance, holidays, gratuity pay, overtime, and deductions isolated per user."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseItem" },
+      "description": "Government monthly expense items isolated per user."
+    },
+    "/users/{userId}/generatedBudgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/GeneratedBudget" },
+      "description": "Government generated budget receipts isolated per user."
+    },
+    "/users/{userId}/walletTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransactionRecord" },
+      "description": "Digital wallet deposits and withdrawals isolated per user."
+    },
+    "/users/{userId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ImportantEventRecord" },
+      "description": "Important calendar events (OT, OB, HOLIDAY) isolated per user."
+    },
+    "/users/{userId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/PayrollHistoryRecord" },
+      "description": "Government monthly payroll history snapshots isolated per user."
+    },
+    "/users/{userId}/privateMonths/{monthKey}": {
+      "schema": { "$ref": "#/entities/PrivatePayrollMonth" },
+      "description": "Private-sector monthly payroll settings, working/rest-day attendance, earnings, deductions, and actuals isolated per user."
+    },
+    "/users/{userId}/privateHolidayLogs/{monthKey}": {
+      "schema": { "$ref": "#/entities/PrivateHolidayMonthLog" },
+      "description": "Private-sector monthly DOLE holiday attendance & double-pay records isolated per user."
+    },
+    "/users/{userId}/privateThirteenthMonth/{yearKey}": {
+      "schema": { "$ref": "#/entities/PrivateThirteenthMonth" },
+      "description": "Private-sector 13th Month Pay annual basic salary ledger and budget plan isolated per user."
+    },
+    "/users/{userId}/privateBenefits/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateBenefitsProfile" },
+      "description": "Private-sector statutory & company benefits tracker and leave credits isolated per user."
+    },
+    "/users/{userId}/privateExpenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/PrivateExpenseItem" },
+      "description": "Private-sector payday-allocated expenses isolated per user."
+    },
+    "/users/{userId}/privateGeneratedBudgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/PrivateGeneratedBudget" },
+      "description": "Private-sector generated payday budget reports isolated per user."
+    },
+    "/users/{userId}/privateHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/PrivatePayrollHistory" },
+      "description": "Private-sector payroll history snapshots isolated per user."
+    },
+    "/users/{userId}/personalTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/PersonalMoneyTransaction" },
+      "description": "Personal Money Manager (Non-Employee / Stamby Mode) transactions strictly owned and readable only by the authenticated user."
+    },
+    "/users/{userId}/personalBankAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/PersonalBankAccount" },
+      "description": "Personal Money Manager registered banks and e-wallets (optional last 4 digits only) strictly owned and readable only by the authenticated user."
+    }
+  }
+}
